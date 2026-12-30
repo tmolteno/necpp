@@ -42,6 +42,7 @@ string(TIMESTAMP NECPP_BUILD_DATE "%Y-%m-%d")
 option(NECPP_BUILD_TESTS    "Build the Catch2 unit tests"                  ON)
 option(NECPP_BUILD_WASM     "Build the Emscripten/WASM target (needs emcc)" OFF)
 option(NECPP_BUILD_DOCS     "Build the Doxygen documentation"              OFF)
+option(NECPP_RUN_LDCONFIG   "Run ldconfig after install on Linux. Disable for staged installs (package builds)." ON)
 option(BUILD_SHARED_LIBS    "Also build a shared libnecpp in addition to the static one" ON)
 option(NECPP_ENABLE_LTO     "Enable link-time optimization (IPO) when supported" ON)
 option(NECPP_NATIVE_ARCH    "Optimize for the build machine's CPU (-march=native). Not for distributable binaries." OFF)
@@ -92,6 +93,20 @@ if(NECPP_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
+# --- Doxygen documentation ---------------------------------------------------
+# Opt-in via -DNECPP_BUILD_DOCS=ON (requires Doxygen on PATH). The Doxyfile at
+# the repo root uses relative paths (INPUT/OUTPUT_DIRECTORY), so run it from
+# the source root. Not part of the default build: invoke explicitly with
+#   cmake --build build --target docs
+if(NECPP_BUILD_DOCS)
+    find_package(Doxygen REQUIRED)
+    add_custom_target(docs
+        COMMAND ${DOXYGEN_EXECUTABLE} ${CMAKE_SOURCE_DIR}/Doxyfile
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        COMMENT "Generating Doxygen documentation"
+        VERBATIM)
+endif()
+
 # --- Refresh the dynamic linker cache after install ------------------------
 # On Linux, a freshly installed libnecpp.so is invisible to the loader until
 # /etc/ld.so.cache is rebuilt. CMake's install step does not do this itself,
@@ -99,9 +114,18 @@ endif()
 # after `sudo cmake --install`. Running ldconfig here fixes that for the
 # common case (prefix under /usr/local, install run as root). It is a no-op
 # elsewhere and degrades gracefully if the caller lacks privileges.
-if(BUILD_SHARED_LIBS)
+#
+# Skipped when:
+#   - NECPP_RUN_LDCONFIG=OFF (e.g. packagers who install into a staging
+#     directory and run ldconfig themselves when the package is installed), or
+#   - the DESTDIR environment variable is set, which signals a staged install
+#     (makepkg, debhelper, etc.) where touching the host linker cache is wrong.
+# Note: the option check lives here at configure time — cache variables set by
+# option() are NOT visible inside install(CODE) at install time, so testing
+# NECPP_RUN_LDCONFIG in the script below would always evaluate false.
+if(BUILD_SHARED_LIBS AND NECPP_RUN_LDCONFIG)
     install(CODE "
-        if(UNIX AND NOT APPLE)
+        if(UNIX AND NOT APPLE AND NOT DEFINED ENV{DESTDIR})
             execute_process(
                 COMMAND \"\${CMAKE_COMMAND}\" -E echo
                 \"-- Refreshing dynamic linker cache (ldconfig)...\")

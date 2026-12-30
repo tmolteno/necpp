@@ -9,4 +9,4 @@ Version: @PROJECT_VERSION@
 URL: https://github.com/tmolteno/necpp
 Libs: -L${libdir} -lnecpp
 Libs.private: @NECPP_PC_MATH_LIB@
-Cflags: -I${includedir}/necpp
+Cflags: -I${includedir}/necpp -I${includedir}/necpp/eigen

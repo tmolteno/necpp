@@ -85,7 +85,8 @@ target_include_directories(necpp_static
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
         $<BUILD_INTERFACE:${NECPP_EIGEN_DIR}>
         $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}>
-        $<INSTALL_INTERFACE:include/necpp>)
+        $<INSTALL_INTERFACE:include/necpp>
+        $<INSTALL_INTERFACE:include/necpp/eigen>)
 # On Linux, link the math library.
 target_link_libraries(necpp_static PUBLIC ${CMAKE_DL_LIBS})
 if(UNIX AND NOT APPLE)
@@ -105,7 +106,8 @@ if(BUILD_SHARED_LIBS)
             $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
             $<BUILD_INTERFACE:${NECPP_EIGEN_DIR}>
             $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}>
-            $<INSTALL_INTERFACE:include/necpp>)
+            $<INSTALL_INTERFACE:include/necpp>
+            $<INSTALL_INTERFACE:include/necpp/eigen>)
     target_link_libraries(necpp_shared PUBLIC ${CMAKE_DL_LIBS})
     if(UNIX AND NOT APPLE)
         target_link_libraries(necpp_shared PUBLIC m)
@@ -200,14 +202,24 @@ install(FILES
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/necpp
     COMPONENT Development)
 
+# Generated configuration header (NECPP_VERSION etc.), also → include/necpp/.
+# common.h does `#include "config.h"`, so it must sit next to the public
+# headers or downstream compilation fails.
+install(FILES
+    ${CMAKE_BINARY_DIR}/config.h
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/necpp
+    COMPONENT Development)
+
 # Bundled Eigen headers needed to use the library (it is header-only and
-# types from it leak into the public API).
+# types from it leak into the public API). Install the *whole* tree: most of
+# Eigen's module headers (Eigen/Dense, Eigen/Core, ...) have no file extension,
+# so a *.h/*.hpp FILES_MATCHING filter silently drops them. Consumers reach
+# them via -I<includedir>/necpp/eigen (pkg-config) or the exported target's
+# INSTALL_INTERFACE above.
 install(DIRECTORY ${NECPP_EIGEN_DIR}/
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/necpp/eigen
     COMPONENT Development
-    FILES_MATCHING PATTERN "*.h"
-                    PATTERN "*.hpp"
-                    PATTERN "CMakeLists.txt" EXCLUDE)
+    PATTERN "CMakeLists.txt" EXCLUDE)
 
 # Man pages (exist in the repo root, were never installed by the old Makefile).
 install(FILES
