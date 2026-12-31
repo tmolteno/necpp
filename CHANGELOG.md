@@ -1,3 +1,17 @@
+## Version 2.3.6
+
+Build, installation and documentation fixes reported by @karlw99 (#142, #143, #144).
+
+### Installation
+* **`config.h` is now installed (#143):** the CMake-generated configuration header (`NECPP_VERSION`, `NECPP_BUILD_DATE`) was built into `${CMAKE_BINARY_DIR}` and placed on every target's include path, but never installed — while `common.h` does `#include "config.h"`. Any program compiled against an installed necpp therefore failed to build. It is now installed next to the public headers in `include/necpp/`.
+* **The full bundled Eigen tree is installed (#143):** the Eigen install rule used `FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp"`, but most of Eigen's module headers (`Eigen/Dense`, `Eigen/Core`, `Eigen/Sparse`, …) have *no file extension* and were silently dropped — `#include <Eigen/Dense>` from `safe_array.h` failed for every downstream consumer. The rule now installs the whole tree. To make the headers resolve, `pkg-config --cflags necpp` and the exported CMake targets' `INSTALL_INTERFACE` gained `-I<includedir>/necpp/eigen` alongside the existing `-I<includedir>/necpp`. Verified end-to-end: a consumer program including `nec_context.h` and `<Eigen/Dense>` compiles and runs against an installed prefix via `pkg-config`.
+
+### Documentation
+* **`NECPP_BUILD_DOCS` now does something (#144):** the option was declared but never referenced anywhere in the build system — there was no Doxygen lookup and no `docs` target, so `-DNECPP_BUILD_DOCS=ON` was a no-op and `cmake --build build --target help` showed no documentation target. It now wires up `find_package(Doxygen REQUIRED)` plus a `docs` custom target that runs Doxygen on the repo-root `Doxyfile` from the source root (the Doxyfile uses relative `INPUT`/`OUTPUT_DIRECTORY` paths): `cmake -B build -S . -DNECPP_BUILD_DOCS=ON && cmake --build build --target docs`. The generated `docs/html/` and `docs/latex/` directories are gitignored.
+
+### Packaging
+* **ldconfig hook no longer fires for staged installs (#142):** the post-install `ldconfig` refresh (added so `nec2++` finds `libnecpp.so` right after `sudo cmake --install`) ran unconditionally on Linux, including during `DESTDIR` staging installs made by package builders (makepkg, debhelper), where touching the host linker cache is wrong and at best produces an irritating warning. Two guards: a new `NECPP_RUN_LDCONFIG` option (default ON) as a documented packager switch, and an automatic skip when the `DESTDIR` environment variable is set. Implementation note: the option is checked at *configure* time, because cache variables created by `option()` are not visible inside `install(CODE)` at install time — a guard placed inside the install script would always evaluate false.
+
 ## Version 2.3.5
 
 ### Bug Fixes
